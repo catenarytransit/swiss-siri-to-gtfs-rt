@@ -11,6 +11,13 @@ fn value_string(value: &Value) -> Option<&str> {
         .or_else(|| value.get("value").and_then(Value::as_str))
 }
 
+fn count_matching_routes(gtfs: &Gtfs, line_ref: &str) -> usize {
+    gtfs.routes
+        .values()
+        .filter(|route| route.short_name.as_deref().map(str::trim) == Some(line_ref))
+        .count()
+}
+
 fn main() {
     println!("Loading Danmark GTFS...");
     let gtfs = Gtfs::from_url(GTFS_URL).expect("Failed to load GTFS");
@@ -48,11 +55,7 @@ fn main() {
                 };
                 journeys_with_line_ref += 1;
 
-                let matches = gtfs
-                    .routes
-                    .values()
-                    .filter(|route| route.short_name.as_deref().map(str::trim) == Some(line_ref))
-                    .count();
+                let matches = count_matching_routes(&gtfs, line_ref);
                 candidate_routes += matches;
                 if matches > 0 {
                     matched_journeys += 1;
@@ -64,4 +67,25 @@ fn main() {
     println!(
         "Journeys with LineRef: {journeys_with_line_ref}, matched journeys: {matched_journeys}, candidate routes: {candidate_routes}"
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use gtfs_structures::Route;
+
+    #[test]
+    fn matches_trimmed_route_short_names() {
+        let mut gtfs = Gtfs::default();
+        for (id, short_name) in [("a", Some("  IC  ")), ("b", Some("IC")), ("c", None), ("d", Some("IR"))] {
+            gtfs.routes.insert(id.to_owned(), Route {
+                id: id.to_owned(),
+                short_name: short_name.map(str::to_owned),
+                ..Default::default()
+            });
+        }
+        assert_eq!(count_matching_routes(&gtfs, "IC"), 2);
+        assert_eq!(count_matching_routes(&gtfs, "IR"), 1);
+        assert_eq!(count_matching_routes(&gtfs, "missing"), 0);
+    }
 }
